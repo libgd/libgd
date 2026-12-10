@@ -97,6 +97,7 @@ dnl do we need to specify -lm explicitly?
 AC_CHECK_FUNC(sin,,[AC_CHECK_LIB(m,sin)])
 
 AX_PTHREAD()
+AM_CONDITIONAL([HAVE_PTHREAD], [test "x$ax_pthread_ok" = xyes])
 AX_OPENMP()
 
 dnl We should default this to off in future releases.
