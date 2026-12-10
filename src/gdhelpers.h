@@ -38,29 +38,21 @@ int overflowMul3(int a, int b, int c);
 /* 2.0.16: portable mutex support for thread safety. */
 #if defined(CPP_SHARP)
 #define gdMutexDeclare(x)
-#define gdMutexSetup(x)
-#define gdMutexShutdown(x)
 #define gdMutexLock(x)
 #define gdMutexUnlock(x)
 #elif defined(_WIN32)
-/* 2.0.18: must include windows.h to get CRITICAL_SECTION. */
+/* 2.0.18: must include windows.h to get SRWLOCK. */
 #include <windows.h>
-#define gdMutexDeclare(x) CRITICAL_SECTION x
-#define gdMutexSetup(x) InitializeCriticalSection(&x)
-#define gdMutexShutdown(x) DeleteCriticalSection(&x)
-#define gdMutexLock(x) EnterCriticalSection(&x)
-#define gdMutexUnlock(x) LeaveCriticalSection(&x)
+#define gdMutexDeclare(x) SRWLOCK x = SRWLOCK_INIT
+#define gdMutexLock(x) AcquireSRWLockExclusive(&x)
+#define gdMutexUnlock(x) ReleaseSRWLockExclusive(&x)
 #elif defined(HAVE_PTHREAD)
 #include <pthread.h>
-#define gdMutexDeclare(x) pthread_mutex_t x
-#define gdMutexSetup(x) pthread_mutex_init(&x, 0)
-#define gdMutexShutdown(x) pthread_mutex_destroy(&x)
+#define gdMutexDeclare(x) pthread_mutex_t x = PTHREAD_MUTEX_INITIALIZER
 #define gdMutexLock(x) pthread_mutex_lock(&x)
 #define gdMutexUnlock(x) pthread_mutex_unlock(&x)
 #else
 #define gdMutexDeclare(x)
-#define gdMutexSetup(x)
-#define gdMutexShutdown(x)
 #define gdMutexLock(x)
 #define gdMutexUnlock(x)
 #endif /* _WIN32 || HAVE_PTHREAD */
