@@ -1581,13 +1581,25 @@ static int gdImageTrueColorToPaletteBody(gdImagePtr oim, int dither, int colorsW
         nim = gdImageNeuQuant(oim, colorsWanted,
                               oim->paletteQuantizationSpeed ? oim->paletteQuantizationSpeed : 2);
         if (!nim) {
-            return FALSE;
+            if (cimP) {
+                /* the blank image was destroyed above */
+                *cimP = NULL;
+                return FALSE;
+            }
+            /* release the rows that were allocated for the in-place result */
+            nim = oim;
+            goto outOfMemory;
         }
         if (transparentColor >= 0) {
             int transparent = ensure_transparent_palette_entry(nim, transparentColor);
             if (transparent < 0) {
                 gdImageDestroy(nim);
-                return FALSE;
+                if (cimP) {
+                    *cimP = NULL;
+                    return FALSE;
+                }
+                nim = oim;
+                goto outOfMemory;
             }
             remap_transparent_pixels(oim, nim, transparentColor, transparent);
         }
