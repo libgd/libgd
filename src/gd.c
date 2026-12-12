@@ -1903,18 +1903,20 @@ BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, i
     restoreAlphaBlending = im->alphaBlendingFlag;
     im->alphaBlendingFlag = 0;
 
-    if (x >= im->sx) {
-        x = im->sx - 1;
-    } else if (x < 0) {
-        x = 0;
+    /* Pixels outside of the clipping rectangle cannot be painted, so they
+     * must not be visited either: they would be seen as unfilled forever. */
+    if (x > im->cx2) {
+        x = im->cx2;
+    } else if (x < im->cx1) {
+        x = im->cx1;
     }
-    if (y >= im->sy) {
-        y = im->sy - 1;
-    } else if (y < 0) {
-        y = 0;
+    if (y > im->cy2) {
+        y = im->cy2;
+    } else if (y < im->cy1) {
+        y = im->cy1;
     }
 
-    for (i = x; (i >= 0); i--) {
+    for (i = x; (i >= im->cx1); i--) {
         if (gdImageGetPixel(im, i, y) == border) {
             break;
         }
@@ -1927,7 +1929,7 @@ BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, i
     }
     /* Seek right */
     rightLimit = x;
-    for (i = (x + 1); (i < im->sx); i++) {
+    for (i = (x + 1); (i <= im->cx2); i++) {
         if (gdImageGetPixel(im, i, y) == border) {
             break;
         }
@@ -1936,7 +1938,7 @@ BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, i
     }
     /* Look at lines above and below and start paints */
     /* Above */
-    if (y > 0) {
+    if (y > im->cy1) {
         lastBorder = 1;
         for (i = leftLimit; (i <= rightLimit); i++) {
             int c = gdImageGetPixel(im, i, y - 1);
@@ -1951,7 +1953,7 @@ BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, i
         }
     }
     /* Below */
-    if (y < ((im->sy) - 1)) {
+    if (y < im->cy2) {
         lastBorder = 1;
         for (i = leftLimit; (i <= rightLimit); i++) {
             int c = gdImageGetPixel(im, i, y + 1);
@@ -2034,6 +2036,12 @@ struct seg {
         XR = sp->xr;                                                                               \
     }
 
+/* Pixels outside of the clipping rectangle cannot be painted. They have to be
+ * handled as a boundary, or they would be seen as unfilled forever. */
+#define FILL_IN_CLIP(X, Y)                                                                         \
+    ((X) >= im->cx1 && (X) <= im->cx2 && (Y) >= im->cy1 && (Y) <= im->cy2)
+#define FILL_IS_OLD(X, Y) (FILL_IN_CLIP(X, Y) && gdImageGetPixel(im, X, Y) == oc)
+
 static void _gdImageFillTiled(gdImagePtr im, int x, int y, int nc);
 
 BGD_DECLARE(void) gdImageFill(gdImagePtr im, int x, int y, int nc)
@@ -2062,10 +2070,21 @@ BGD_DECLARE(void) gdImageFill(gdImagePtr im, int x, int y, int nc)
         return;
     }
 
+    if (nc < 0) {
+        /* The other special colors do not necessarily change the pixel they
+         * are drawn on, so the fill would never terminate. */
+        im->alphaBlendingFlag = alphablending_bak;
+        return;
+    }
+
     wx2 = im->sx;
     wy2 = im->sy;
+    if (!FILL_IN_CLIP(x, y)) {
+        im->alphaBlendingFlag = alphablending_bak;
+        return;
+    }
     oc = gdImageGetPixel(im, x, y);
-    if (oc == nc || x < 0 || x > wx2 || y < 0 || y > wy2) {
+    if (oc == nc) {
         im->alphaBlendingFlag = alphablending_bak;
         return;
     }
@@ -2078,7 +2097,7 @@ BGD_DECLARE(void) gdImageFill(gdImagePtr im, int x, int y, int nc)
         do {
             do {
                 c = gdImageGetPixel(im, ix, iy);
-                if (c != oc) {
+                if (c != oc || !FILL_IN_CLIP(ix, iy)) {
                     goto done;
                 }
                 gdImageSetPixel(im, ix, iy, nc);
@@ -2089,16 +2108,16 @@ BGD_DECLARE(void) gdImageFill(gdImagePtr im, int x, int y, int nc)
     }
 
     if (overflow2(im->sy, im->sx)) {
-        return;
+        goto done;
     }
 
     if (overflow2(sizeof(struct seg), ((im->sy * im->sx) / 4))) {
-        return;
+        goto done;
     }
 
     stack = (struct seg *)gdMalloc(sizeof(struct seg) * ((int)(im->sy * im->sx) / 4));
     if (!stack) {
-        return;
+        goto done;
     }
     sp = stack;
 
@@ -2109,7 +2128,7 @@ BGD_DECLARE(void) gdImageFill(gdImagePtr im, int x, int y, int nc)
     while (sp > stack) {
         FILL_POP(y, x1, x2, dy);
 
-        for (x = x1; x >= 0 && gdImageGetPixel(im, x, y) == oc; x--) {
+        for (x = x1; FILL_IS_OLD(x, y); x--) {
             gdImageSetPixel(im, x, y, nc);
         }
         if (x >= x1) {
@@ -2123,7 +2142,7 @@ BGD_DECLARE(void) gdImageFill(gdImagePtr im, int x, int y, int nc)
         }
         x = x1 + 1;
         do {
-            for (; x <= wx2 && gdImageGetPixel(im, x, y) == oc; x++) {
+            for (; FILL_IS_OLD(x, y); x++) {
                 gdImageSetPixel(im, x, y, nc);
             }
             FILL_PUSH(y, l, x - 1, dy);
@@ -2132,7 +2151,7 @@ BGD_DECLARE(void) gdImageFill(gdImagePtr im, int x, int y, int nc)
                 FILL_PUSH(y, x2 + 1, x - 1, -dy);
             }
         skip:
-            for (x++; x <= x2 && (gdImageGetPixel(im, x, y) != oc); x++)
+            for (x++; x <= x2 && !FILL_IS_OLD(x, y); x++)
                 ;
 
             l = x;
@@ -2161,10 +2180,11 @@ static void _gdImageFillTiled(gdImagePtr im, int x, int y, int nc)
 
     wx2 = im->sx;
     wy2 = im->sy;
-    oc = gdImageGetPixel(im, x, y);
-    if (oc == nc || x < 0 || x > wx2 || y < 0 || y > wy2) {
+    if (x < 0 || x >= wx2 || y < 0 || y >= wy2) {
+        /* pts[] below is indexed with x and y */
         return;
     }
+    oc = gdImageGetPixel(im, x, y);
 
     if (overflow2(im->sy, im->sx)) {
         return;
@@ -2471,11 +2491,12 @@ BGD_DECLARE(gdImagePtr) gdImageClone(gdImagePtr src)
     dst->interpolation = src->interpolation;
 
     if (src->brush) {
-        dst->brush = gdImageClone(src->brush);
+        /* Brushes and tiles are owned by the caller, never by the image. */
+        dst->brush = src->brush;
     }
 
     if (src->tile) {
-        dst->tile = gdImageClone(src->tile);
+        dst->tile = src->tile;
     }
 
     if (src->style) {
