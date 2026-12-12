@@ -1903,18 +1903,20 @@ BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, i
     restoreAlphaBlending = im->alphaBlendingFlag;
     im->alphaBlendingFlag = 0;
 
-    if (x >= im->sx) {
-        x = im->sx - 1;
-    } else if (x < 0) {
-        x = 0;
+    /* Pixels outside of the clipping rectangle cannot be painted, so they
+     * must not be visited either: they would be seen as unfilled forever. */
+    if (x > im->cx2) {
+        x = im->cx2;
+    } else if (x < im->cx1) {
+        x = im->cx1;
     }
-    if (y >= im->sy) {
-        y = im->sy - 1;
-    } else if (y < 0) {
-        y = 0;
+    if (y > im->cy2) {
+        y = im->cy2;
+    } else if (y < im->cy1) {
+        y = im->cy1;
     }
 
-    for (i = x; (i >= 0); i--) {
+    for (i = x; (i >= im->cx1); i--) {
         if (gdImageGetPixel(im, i, y) == border) {
             break;
         }
@@ -1927,7 +1929,7 @@ BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, i
     }
     /* Seek right */
     rightLimit = x;
-    for (i = (x + 1); (i < im->sx); i++) {
+    for (i = (x + 1); (i <= im->cx2); i++) {
         if (gdImageGetPixel(im, i, y) == border) {
             break;
         }
@@ -1936,7 +1938,7 @@ BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, i
     }
     /* Look at lines above and below and start paints */
     /* Above */
-    if (y > 0) {
+    if (y > im->cy1) {
         lastBorder = 1;
         for (i = leftLimit; (i <= rightLimit); i++) {
             int c = gdImageGetPixel(im, i, y - 1);
@@ -1951,7 +1953,7 @@ BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, i
         }
     }
     /* Below */
-    if (y < ((im->sy) - 1)) {
+    if (y < im->cy2) {
         lastBorder = 1;
         for (i = leftLimit; (i <= rightLimit); i++) {
             int c = gdImageGetPixel(im, i, y + 1);
