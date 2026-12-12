@@ -8,6 +8,10 @@ libgd_test_programs += \
 	gdimagefill/bug00104_1
 endif
 
+libgd_test_programs += \
+	gdimagefill/clip \
+	gdimagefill/tiled_seed_edge
+
 EXTRA_DIST += \
 	gdimagefill/CMakeLists.txt \
 	gdimagefill/bug00002_1_exp.png \
