@@ -2491,11 +2491,12 @@ BGD_DECLARE(gdImagePtr) gdImageClone(gdImagePtr src)
     dst->interpolation = src->interpolation;
 
     if (src->brush) {
-        dst->brush = gdImageClone(src->brush);
+        /* Brushes and tiles are owned by the caller, never by the image. */
+        dst->brush = src->brush;
     }
 
     if (src->tile) {
-        dst->tile = gdImageClone(src->tile);
+        dst->tile = src->tile;
     }
 
     if (src->style) {
