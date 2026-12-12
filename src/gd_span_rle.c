@@ -111,15 +111,20 @@ gdSpanRlePtr gdSpanHorizontalClip(const gdSpanRlePtr a, const gdSpanRlePtr b)
         result->h = 0;
         return result;
     }
-    int capacity = MAX(a->spans.size, b->spans.size);
-    if (capacity > 0) {
-        result->spans.data = gdMalloc((size_t)capacity * sizeof(gdSpan));
-        if (!result->spans.data) {
-            gdFree(result);
-            return NULL;
-        }
-        result->spans.capacity = capacity;
+    /* The merge below advances exactly one of the two cursors per iteration and
+     * emits at most one span, so the intersection can hold up to
+     * a->spans.size + b->spans.size - 1 spans. */
+    if (a->spans.size > INT_MAX - b->spans.size) {
+        gdFree(result);
+        return NULL;
     }
+    int capacity = a->spans.size + b->spans.size;
+    result->spans.data = gdMalloc((size_t)capacity * sizeof(gdSpan));
+    if (!result->spans.data) {
+        gdFree(result);
+        return NULL;
+    }
+    result->spans.capacity = capacity;
 
     gdSpanPtr a_spans = a->spans.data;
     gdSpanPtr a_end = a_spans + a->spans.size;
