@@ -1,6 +1,7 @@
 LIST(APPEND TESTS_FILES
 	bug00037
 	github_bug_215
+	maze
 )
 
 ADD_GD_TESTS()

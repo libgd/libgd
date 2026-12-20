@@ -1879,13 +1879,64 @@ gdImageFilledEllipse(gdImagePtr im, int mx, int my, int w, int h, int c)
     }
 }
 
+/* A run of row y, from left to right, that gdImageFillToBorder() has filled */
+struct borderRun {
+    int y, left, right;
+};
+
+/* Fill row y from x out to the border color or the edge of the image on each side, and push the
+ * run filled onto the stack. The pixel at x must not be the border color. Return 0 when the stack
+ * cannot grow. */
+static int gdImageFillToBorderRun(gdImagePtr im, int x, int y, int border, int color,
+                                  struct borderRun **stack, int *depth, int *size)
+{
+    int leftLimit = x, rightLimit = x;
+    int i;
+
+    /* Seek left */
+    for (i = x; (i >= 0); i--) {
+        if (gdImageGetPixel(im, i, y) == border) {
+            break;
+        }
+        gdImageSetPixel(im, i, y, color);
+        leftLimit = i;
+    }
+    /* Seek right */
+    for (i = (x + 1); (i < im->sx); i++) {
+        if (gdImageGetPixel(im, i, y) == border) {
+            break;
+        }
+        gdImageSetPixel(im, i, y, color);
+        rightLimit = i;
+    }
+
+    if (*depth == *size) {
+        struct borderRun *more;
+        if (overflow2(*size, 2 * sizeof(struct borderRun))) {
+            return 0;
+        }
+        more = (struct borderRun *)gdRealloc(*stack, *size * 2 * sizeof(struct borderRun));
+        if (!more) {
+            return 0;
+        }
+        *stack = more;
+        *size *= 2;
+    }
+    (*stack)[*depth].y = y;
+    (*stack)[*depth].left = leftLimit;
+    (*stack)[*depth].right = rightLimit;
+    (*depth)++;
+    return 1;
+}
+
 BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, int color)
 {
     int lastBorder;
-    /* Seek left */
     int leftLimit, rightLimit;
     int i;
     int restoreAlphaBlending = 0;
+    struct borderRun *stack;
+    int depth = 0, size = 64;
 
     if (border < 0 || color < 0) {
         /* Refuse to fill to a non-solid border */
@@ -1897,8 +1948,6 @@ BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, i
             return;
         }
     }
-
-    leftLimit = (-1);
 
     restoreAlphaBlending = im->alphaBlendingFlag;
     im->alphaBlendingFlag = 0;
@@ -1913,58 +1962,66 @@ BGD_DECLARE(void) gdImageFillToBorder(gdImagePtr im, int x, int y, int border, i
     } else if (y < 0) {
         y = 0;
     }
-
-    for (i = x; (i >= 0); i--) {
-        if (gdImageGetPixel(im, i, y) == border) {
-            break;
-        }
-        gdImageSetPixel(im, i, y, color);
-        leftLimit = i;
-    }
-    if (leftLimit == (-1)) {
+    if (gdImageGetPixel(im, x, y) == border) {
         im->alphaBlendingFlag = restoreAlphaBlending;
         return;
     }
-    /* Seek right */
-    rightLimit = x;
-    for (i = (x + 1); (i < im->sx); i++) {
-        if (gdImageGetPixel(im, i, y) == border) {
-            break;
-        }
-        gdImageSetPixel(im, i, y, color);
-        rightLimit = i;
+
+    stack = (struct borderRun *)gdMalloc(size * sizeof(struct borderRun));
+    if (!stack) {
+        im->alphaBlendingFlag = restoreAlphaBlending;
+        return;
     }
-    /* Look at lines above and below and start paints */
-    /* Above */
-    if (y > 0) {
-        lastBorder = 1;
-        for (i = leftLimit; (i <= rightLimit); i++) {
-            int c = gdImageGetPixel(im, i, y - 1);
-            if (lastBorder) {
-                if ((c != border) && (c != color)) {
-                    gdImageFillToBorder(im, i, y - 1, border, color);
-                    lastBorder = 0;
+    if (!gdImageFillToBorderRun(im, x, y, border, color, &stack, &depth, &size)) {
+        goto done;
+    }
+
+    while (depth > 0) {
+        depth--;
+        y = stack[depth].y;
+        leftLimit = stack[depth].left;
+        rightLimit = stack[depth].right;
+        /* Look at lines above and below and start paints */
+        /* Above */
+        if (y > 0) {
+            lastBorder = 1;
+            for (i = leftLimit; (i <= rightLimit); i++) {
+                int c = gdImageGetPixel(im, i, y - 1);
+                if (lastBorder) {
+                    if ((c != border) && (c != color)) {
+                        if (!gdImageFillToBorderRun(im, i, y - 1, border, color, &stack, &depth,
+                                                    &size)) {
+                            goto done;
+                        }
+                        lastBorder = 0;
+                    }
+                } else if ((c == border) || (c == color)) {
+                    lastBorder = 1;
                 }
-            } else if ((c == border) || (c == color)) {
-                lastBorder = 1;
+            }
+        }
+        /* Below */
+        if (y < ((im->sy) - 1)) {
+            lastBorder = 1;
+            for (i = leftLimit; (i <= rightLimit); i++) {
+                int c = gdImageGetPixel(im, i, y + 1);
+                if (lastBorder) {
+                    if ((c != border) && (c != color)) {
+                        if (!gdImageFillToBorderRun(im, i, y + 1, border, color, &stack, &depth,
+                                                    &size)) {
+                            goto done;
+                        }
+                        lastBorder = 0;
+                    }
+                } else if ((c == border) || (c == color)) {
+                    lastBorder = 1;
+                }
             }
         }
     }
-    /* Below */
-    if (y < ((im->sy) - 1)) {
-        lastBorder = 1;
-        for (i = leftLimit; (i <= rightLimit); i++) {
-            int c = gdImageGetPixel(im, i, y + 1);
-            if (lastBorder) {
-                if ((c != border) && (c != color)) {
-                    gdImageFillToBorder(im, i, y + 1, border, color);
-                    lastBorder = 0;
-                }
-            } else if ((c == border) || (c == color)) {
-                lastBorder = 1;
-            }
-        }
-    }
+
+done:
+    gdFree(stack);
     im->alphaBlendingFlag = restoreAlphaBlending;
 }
 
