@@ -1,5 +1,6 @@
 LIST(APPEND TESTS_FILES
 	gd_versiontest
+	bug01053
 )
 
 IF(ENABLE_GD_FORMATS)
