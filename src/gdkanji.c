@@ -456,6 +456,10 @@ int any2eucjp(unsigned char *dest, const unsigned char *src, unsigned int dest_m
     static unsigned char tmp_dest[BUFSIZ];
     int ret;
 
+    if (dest == NULL || src == NULL || dest_max == 0) {
+        gd_error("invalid destination or source");
+        return -1;
+    }
     if (strlen((const char *)src) >= BUFSIZ) {
         gd_error("input string too large");
         return -1;
@@ -467,7 +471,8 @@ int any2eucjp(unsigned char *dest, const unsigned char *src, unsigned int dest_m
     ret = do_check_and_conv(tmp_dest, src);
     if (strlen((const char *)tmp_dest) >= dest_max) {
         gd_error("output buffer overflow");
-        ustrcpy(dest, src);
+        ustrncpy(dest, src, dest_max - 1);
+        dest[dest_max - 1] = '\0';
         return -1;
     }
     ustrcpy(dest, tmp_dest);
