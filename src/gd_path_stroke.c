@@ -5,6 +5,7 @@
 #include "gd_path_outline.h"
 #include "gd_vector2d_private.h"
 #include "gdhelpers.h"
+#include <limits.h>
 #include <math.h>
 
 static gdPathPtr ft_outline_to_gdpath(const GD_FT_Outline *outline)
@@ -112,7 +113,16 @@ invalid_outline:
 GD_VECTOR2D_INTERNAL gdPathPtr gdPathStrokeToPath(const gdPathPtr path, const gdStrokePtr stroke,
                                                   const gdPathMatrixPtr matrix)
 {
-    if (!path || !stroke || stroke->width <= 0)
+    /* gdContextSetLineWidth stores the width unchecked, so reject
+     * non-finite values here: NaN slips past a plain width <= 0 test,
+     * and NaN/infinite/huge widths (or miter limits) overflow the
+     * double-to-GD_FT_Fixed conversions below, which is undefined
+     * behaviour.  Keep a factor-of-four headroom below LONG_MAX for
+     * the stroker's fixed-point arithmetic. */
+    if (!path || !stroke || !isfinite(stroke->width) || stroke->width <= 0 ||
+        stroke->width > (double)(LONG_MAX / 4) / 32.0 || !isfinite(stroke->miterlimit) ||
+        stroke->miterlimit > (double)(LONG_MAX / 4) / 65536.0 ||
+        stroke->miterlimit < -(double)(LONG_MAX / 4) / 65536.0)
         return NULL;
 
     GD_FT_Outline *outline = gd_ft_outline_convert(path, matrix);
