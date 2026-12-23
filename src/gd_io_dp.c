@@ -21,6 +21,7 @@
 
 #include "gd.h"
 #include "gdhelpers.h"
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -196,21 +197,21 @@ static int dynamicSeek(gdIOCtxPtr ctx, const int pos)
             return FALSE;
         }
 
-        if (overflow2(dp->realSize, 2)) {
-            return FALSE;
-        }
-
-        if (!gdReallocDynamic(dp, dp->realSize * 2)) {
+        /* Grow to at least the seek target: doubling realSize once
+         * is not enough for a far seek and would leave
+         * logicalSize > realSize. */
+        if (!gdReallocDynamic(dp, bytesNeeded)) {
             dp->dataGood = FALSE;
             return FALSE;
         }
     }
 
-    /* if we get here, we can be sure that we have enough bytes
-     * to copy safely */
-
-    /* Extend the logical size if we seek beyond EOF. */
+    /* Extend the logical size if we seek beyond EOF, zero-filling
+     * the gap so extracted/read data never exposes uninitialized
+     * heap bytes. */
     if (pos > dp->logicalSize) {
+        memset((char *)dp->data + dp->logicalSize, 0,
+               pos - dp->logicalSize);
         dp->logicalSize = pos;
     };
 
@@ -245,7 +246,9 @@ static int dynamicPutbuf(gdIOCtxPtr ctx, const void *buf, int size)
     dpIOCtx *dctx;
     dctx = (dpIOCtx *)ctx;
 
-    appendDynamic(dctx->dp, buf, size);
+    if (!appendDynamic(dctx->dp, buf, size)) {
+        return -1;
+    }
 
     if (dctx->dp->dataGood) {
         return size;
@@ -350,24 +353,28 @@ static int appendDynamic(dynamicPtr *dp, const void *src, int size)
     int bytesNeeded;
     char *tmp;
 
-    if (!dp->dataGood) {
+    if (!dp->dataGood || size < 0 || dp->pos < 0) {
         return FALSE;
     }
 
-    /* bytesNeeded = dp->logicalSize + size; */
+    /* Reject pos + size overflow (e.g. after a seek near INT_MAX)
+     * instead of wrapping bytesNeeded negative and copying to a
+     * wild offset. */
+    if (size > INT_MAX - dp->pos) {
+        return FALSE;
+    }
     bytesNeeded = dp->pos + size;
 
     if (bytesNeeded > dp->realSize) {
+        int newSize;
         /* 2.0.21 */
         if (!dp->freeOK) {
             return FALSE;
         }
 
-        if (overflow2(dp->realSize, 2)) {
-            return FALSE;
-        }
-
-        if (!gdReallocDynamic(dp, bytesNeeded * 2)) {
+        newSize = overflow2(bytesNeeded, 2) ? bytesNeeded
+                                            : bytesNeeded * 2;
+        if (!gdReallocDynamic(dp, newSize)) {
             dp->dataGood = FALSE;
             return FALSE;
         }
@@ -410,7 +417,9 @@ static int gdReallocDynamic(dynamicPtr *dp, int required)
     }
 
     /* copy the old data into it */
-    memcpy(newPtr, dp->data, dp->logicalSize);
+    memcpy(newPtr, dp->data,
+           dp->logicalSize < dp->realSize ? dp->logicalSize
+                                          : dp->realSize);
     gdFree(dp->data);
     dp->data = newPtr;
 
