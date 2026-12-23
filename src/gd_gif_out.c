@@ -367,7 +367,8 @@ static int _gdImageGifAnimAddCtx(gdImagePtr im, gdIOCtxPtr out, int LocalCM, int
         /* first find the top changed row */
         for (y = 0; y < tim->sy; ++y) {
             for (x = 0; x < tim->sx; ++x) {
-                if (!comparewithmap(prev_tim, tim, prev_tim->pixels[y][x], tim->pixels[y][x],
+                if (!gdImageBoundsSafeMacro(prev_tim, x, y) ||
+                    !comparewithmap(prev_tim, tim, prev_tim->pixels[y][x], tim->pixels[y][x],
                                     colorMap)) {
                     min_y = max_y = y;
                     min_x = max_x = x;
@@ -388,9 +389,8 @@ static int _gdImageGifAnimAddCtx(gdImagePtr im, gdIOCtxPtr out, int LocalCM, int
             /* Then the bottom row */
             for (y = tim->sy - 1; y > min_y; --y) {
                 for (x = 0; x < tim->sx; ++x) {
-                    if (!gdImageBoundsSafeMacro(prev_tim, x, y))
-                        continue;
-                    if (!comparewithmap(prev_tim, tim, prev_tim->pixels[y][x], tim->pixels[y][x],
+                    if (!gdImageBoundsSafeMacro(prev_tim, x, y) ||
+                        !comparewithmap(prev_tim, tim, prev_tim->pixels[y][x], tim->pixels[y][x],
                                         colorMap)) {
                         max_y = y;
                         if (x < min_x) {
@@ -408,9 +408,8 @@ static int _gdImageGifAnimAddCtx(gdImagePtr im, gdIOCtxPtr out, int LocalCM, int
             /* left side */
             for (x = 0; x < min_x; ++x) {
                 for (y = min_y; y <= max_y; ++y) {
-                    if (!gdImageBoundsSafeMacro(prev_tim, x, y))
-                        continue;
-                    if (!comparewithmap(prev_tim, tim, prev_tim->pixels[y][x], tim->pixels[y][x],
+                    if (!gdImageBoundsSafeMacro(prev_tim, x, y) ||
+                        !comparewithmap(prev_tim, tim, prev_tim->pixels[y][x], tim->pixels[y][x],
                                         colorMap)) {
                         min_x = x;
                         goto break_left;
@@ -422,9 +421,8 @@ static int _gdImageGifAnimAddCtx(gdImagePtr im, gdIOCtxPtr out, int LocalCM, int
             /* right side */
             for (x = tim->sx - 1; x > max_x; --x) {
                 for (y = min_y; y <= max_y; ++y) {
-                    if (!gdImageBoundsSafeMacro(prev_tim, x, y))
-                        continue;
-                    if (!comparewithmap(prev_tim, tim, prev_tim->pixels[y][x], tim->pixels[y][x],
+                    if (!gdImageBoundsSafeMacro(prev_tim, x, y) ||
+                        !comparewithmap(prev_tim, tim, prev_tim->pixels[y][x], tim->pixels[y][x],
                                         colorMap)) {
                         max_x = x;
                         goto break_right;
@@ -469,8 +467,9 @@ static int _gdImageGifAnimAddCtx(gdImagePtr im, gdIOCtxPtr out, int LocalCM, int
             for (y = 0; y < tim->sy; ++y) {
                 for (x = 0; x < tim->sx; ++x) {
                     if (no_changes ||
-                        comparewithmap(prev_tim, tim, prev_tim->pixels[min_y + y][min_x + x],
-                                       tim->pixels[y][x], 0)) {
+                        (gdImageBoundsSafeMacro(prev_tim, min_x + x, min_y + y) &&
+                         comparewithmap(prev_tim, tim, prev_tim->pixels[min_y + y][min_x + x],
+                                        tim->pixels[y][x], 0))) {
                         gdImageSetPixel(tim, x, y, transparent);
                         break;
                     }
