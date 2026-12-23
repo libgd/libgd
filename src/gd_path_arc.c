@@ -112,7 +112,10 @@ static double _arc_max_angle_for_tolerance_normalized(double tolerance)
     do {
         angle = M_PI / i++;
         error = _arc_error_normalized(angle);
-    } while (error > tolerance);
+        /* Bound the search (and thus the segment count) for extremely
+         * large radii, where tolerance / radius underflows toward zero
+         * and the loop would otherwise not terminate in practice. */
+    } while (error > tolerance && i <= 1024);
 
     return angle;
 }
@@ -174,17 +177,27 @@ static void _gd_arc_segment(gdPathPtr path, double xc, double yc, double radius,
 static void _gd_arc_in_direction(gdPathPtr path, double xc, double yc, double radius,
                                  double angle_min, double angle_max, arcDirectionType dir)
 {
-    if (!path)
+    if (!path || !isfinite(xc) || !isfinite(yc) || !isfinite(radius) || radius < 0 ||
+        !isfinite(angle_min) || !isfinite(angle_max))
         return;
+
+    if (!isfinite(angle_max - angle_min)) {
+        angle_min = fmod(angle_min, 2 * M_PI);
+        angle_max = fmod(angle_max, 2 * M_PI);
+    }
 
     if (angle_max - angle_min > 2 * M_PI * MAX_FULL_CIRCLES) {
         angle_max = fmod(angle_max - angle_min, 2 * M_PI);
         angle_min = fmod(angle_min, 2 * M_PI);
         angle_max += angle_min + 2 * M_PI * MAX_FULL_CIRCLES;
+    } else if (angle_min - angle_max > 2 * M_PI * MAX_FULL_CIRCLES) {
+        angle_max = fmod(angle_min - angle_max, 2 * M_PI);
+        angle_min = fmod(angle_min, 2 * M_PI);
+        angle_max = angle_min - angle_max - 2 * M_PI * MAX_FULL_CIRCLES;
     }
 
     /* Recurse if drawing arc larger than pi */
-    if (angle_max - angle_min > M_PI) {
+    if (fabs(angle_max - angle_min) > M_PI) {
         double angle_mid = angle_min + (angle_max - angle_min) / 2.0;
         if (dir == ARC_CW) {
             _gd_arc_in_direction(path, xc, yc, radius, angle_min, angle_mid, dir);
@@ -231,7 +244,6 @@ void _gd_arc_path(gdPathPtr path, double xc, double yc, double radius, double an
     }
 
     if (angle_max > M_PI2) {
-        printf(" fmod max -");
         angle_max = fmod(angle_max, M_PI2);
     }
 
