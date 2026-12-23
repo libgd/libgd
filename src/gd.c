@@ -3047,16 +3047,27 @@ BGD_DECLARE(void) gdImageFilledPolygon(gdImagePtr im, gdPointPtr p, int n, int c
         im->polyAllocated = n;
     }
     if (im->polyAllocated < n) {
-        while (im->polyAllocated < n) {
-            im->polyAllocated *= 2;
+        int newAllocated = im->polyAllocated;
+        int *newPolyInts;
+
+        while (newAllocated < n) {
+            if (newAllocated > INT_MAX / 2) {
+                newAllocated = n;
+                break;
+            }
+            newAllocated *= 2;
         }
-        if (overflow2(sizeof(int), im->polyAllocated)) {
+        if (overflow2(sizeof(int), newAllocated)) {
             return;
         }
-        im->polyInts = (int *)gdReallocEx(im->polyInts, sizeof(int) * im->polyAllocated);
-        if (!im->polyInts) {
+        newPolyInts = (int *)gdReallocEx(im->polyInts, sizeof(int) * newAllocated);
+        if (!newPolyInts) {
+            im->polyInts = NULL;
+            im->polyAllocated = 0;
             return;
         }
+        im->polyInts = newPolyInts;
+        im->polyAllocated = newAllocated;
     }
     miny = p[0].y;
     maxy = p[0].y;
