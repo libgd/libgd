@@ -15,7 +15,18 @@
 
 gdPathDashPtr gdPathDashCreate(const double *data, int size, double offset)
 {
-    if (data == NULL || size == 0)
+    if (data == NULL || size <= 0 || !isfinite(offset))
+        return NULL;
+
+    double total = 0;
+    for (int i = 0; i < size; i++) {
+        if (!isfinite(data[i]) || data[i] < 0)
+            return NULL;
+        total += data[i];
+    }
+    /* An all-zero (or overflowing) pattern never advances the phase
+     * walk in gdPathApplyDash(), so it must not be created. */
+    if (!(total > 0) || !isfinite(total))
         return NULL;
 
     gdPathDashPtr dash = gdMalloc(sizeof(gdPathDash));
@@ -51,8 +62,17 @@ gdPathDashPtr gdPathDashClone(const gdPathDashPtr dash)
 
 gdPathPtr gdPathApplyDash(const gdPathDashPtr dash, const gdPathPtr path)
 {
+    if (dash == NULL || dash->data == NULL || dash->size <= 0 || path == NULL)
+        return NULL;
+
     gdPathPtr flat = gdPathDuplicateFlattened(path);
+    if (flat == NULL)
+        return NULL;
     gdPathPtr result = gdPathCreate();
+    if (result == NULL) {
+        gdPathDestroy(flat);
+        return NULL;
+    }
 
     gdArrayReallocBy(&result->elements, gdArrayNumElements(&flat->elements));
     gdArrayReallocBy(&result->points, gdArrayNumElements(&flat->points));
@@ -60,6 +80,28 @@ gdPathPtr gdPathApplyDash(const gdPathDashPtr dash, const gdPathPtr path)
     int toggle = 1;
     int offset = 0;
     double phase = dash->offset;
+    double total = 0;
+    for (int i = 0; i < dash->size; i++)
+        total += dash->data[i];
+    if (!(total > 0) || !isfinite(total) || !isfinite(phase)) {
+        gdPathDestroy(flat);
+        gdPathDestroy(result);
+        return NULL;
+    }
+    /* Reduce a large (or negative) offset modulo the pattern length
+     * instead of walking it one segment at a time; each full cycle
+     * flips the toggle once per segment. */
+    if (phase >= total || phase < 0) {
+        double remainder = fmod(phase, total);
+        double cycles = (phase - remainder) / total;
+        if (remainder < 0) {
+            remainder += total;
+            cycles -= 1;
+        }
+        if ((dash->size % 2) != 0 && fmod(fabs(cycles), 2.0) == 1.0)
+            toggle = !toggle;
+        phase = remainder;
+    }
     while (phase >= dash->data[offset]) {
         toggle = !toggle;
         phase -= dash->data[offset];
