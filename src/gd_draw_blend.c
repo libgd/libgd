@@ -27,6 +27,29 @@
 #define CLIP(v, low, high) ((v) < (low) ? (low) : ((v) > (high) ? (high) : (v)))
 #define MOD(a, b) ((a) < 0 ? ((b) - ((-(a) - 1) % (b))) - 1 : (a) % (b))
 
+/* Pattern matrices are caller-controlled doubles with no documented range
+ * limit, so converting device-space coordinates to 16.16 fixed point (and
+ * stepping them across a span) must saturate instead of overflowing int
+ * for extreme-but-finite scales (e.g. a 0.001 pattern scale steps x by
+ * 1000 pattern units per device pixel). */
+static inline gd_fixed_t double_to_fixed_saturating(double d)
+{
+    if (!(d > -32768.0))
+        return d < 0.0 || d != d ? (gd_fixed_t)INT_MIN : 0;
+    if (d >= 32768.0)
+        return (gd_fixed_t)INT_MAX;
+    return (gd_fixed_t)(d * 65536.0);
+}
+
+static inline gd_fixed_t fixed_add_saturating(gd_fixed_t a, gd_fixed_t b)
+{
+    if (b > 0 && a > INT_MAX - b)
+        return (gd_fixed_t)INT_MAX;
+    if (b < 0 && a < INT_MIN - b)
+        return (gd_fixed_t)INT_MIN;
+    return a + b;
+}
+
 static inline int _fixed_to_bilinear_weight(gd_fixed_t x)
 {
     return (x >> (16 - BILINEAR_INTERPOLATION_BITS)) & ((1 << BILINEAR_INTERPOLATION_BITS) - 1);
@@ -600,9 +623,9 @@ static void render_spans_compose_source(const gdSurface *surface, const _spans_p
         uint32_t *target = (uint32_t *)(surface->data + spans->y * surface->stride) + spans->x;
         const double cx = spans->x + 0.5;
         const double cy = spans->y + 0.5;
-        int x = gd_double_to_fixed(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
+        int x = double_to_fixed_saturating(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
                                    pattern->matrix.m02);
-        int y = gd_double_to_fixed(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
+        int y = double_to_fixed_saturating(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
                                    pattern->matrix.m12);
         const int coverage = (spans->coverage * pattern->alpha + 127) / 255;
         int length = spans->len;
@@ -612,8 +635,8 @@ static void render_spans_compose_source(const gdSurface *surface, const _spans_p
             uint32_t *b = buffer;
             while (b < end) {
                 *b = pattern_sample_argb32(pattern, x, y);
-                x += fdx;
-                y += fdy;
+                x = fixed_add_saturating(x, fdx);
+                y = fixed_add_saturating(y, fdy);
                 ++b;
             }
             argb32_compose_source(target, l, buffer, coverage);
@@ -632,9 +655,9 @@ static void render_spans_compose_source_over(const gdSurface *surface,
         uint32_t *target = (uint32_t *)(surface->data + spans->y * surface->stride) + spans->x;
         const double cx = spans->x + 0.5;
         const double cy = spans->y + 0.5;
-        int x = gd_double_to_fixed(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
+        int x = double_to_fixed_saturating(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
                                    pattern->matrix.m02);
-        int y = gd_double_to_fixed(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
+        int y = double_to_fixed_saturating(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
                                    pattern->matrix.m12);
         const int coverage = (spans->coverage * pattern->alpha + 127) / 255;
         int length = spans->len;
@@ -644,8 +667,8 @@ static void render_spans_compose_source_over(const gdSurface *surface,
             uint32_t *b = buffer;
             while (b < end) {
                 *b = pattern_sample_argb32(pattern, x, y);
-                x += fdx;
-                y += fdy;
+                x = fixed_add_saturating(x, fdx);
+                y = fixed_add_saturating(y, fdy);
                 ++b;
             }
             argb32_compose_source_over(target, l, buffer, coverage);
@@ -664,9 +687,9 @@ static void render_spans_compose_dst_in(const gdSurface *surface, const _spans_p
         uint32_t *target = (uint32_t *)(surface->data + spans->y * surface->stride) + spans->x;
         const double cx = spans->x + 0.5;
         const double cy = spans->y + 0.5;
-        int x = gd_double_to_fixed(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
+        int x = double_to_fixed_saturating(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
                                    pattern->matrix.m02);
-        int y = gd_double_to_fixed(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
+        int y = double_to_fixed_saturating(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
                                    pattern->matrix.m12);
         const int coverage = (spans->coverage * pattern->alpha + 127) / 255;
         int length = spans->len;
@@ -676,8 +699,8 @@ static void render_spans_compose_dst_in(const gdSurface *surface, const _spans_p
             uint32_t *b = buffer;
             while (b < end) {
                 *b = pattern_sample_argb32(pattern, x, y);
-                x += fdx;
-                y += fdy;
+                x = fixed_add_saturating(x, fdx);
+                y = fixed_add_saturating(y, fdy);
                 ++b;
             }
             argb32_compose_dst_in(target, l, buffer, coverage);
@@ -696,9 +719,9 @@ static void render_spans_compose_dst_out(const gdSurface *surface, const _spans_
         uint32_t *target = (uint32_t *)(surface->data + spans->y * surface->stride) + spans->x;
         const double cx = spans->x + 0.5;
         const double cy = spans->y + 0.5;
-        int x = gd_double_to_fixed(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
+        int x = double_to_fixed_saturating(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
                                    pattern->matrix.m02);
-        int y = gd_double_to_fixed(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
+        int y = double_to_fixed_saturating(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
                                    pattern->matrix.m12);
         const int coverage = (spans->coverage * pattern->alpha + 127) / 255;
         int length = spans->len;
@@ -708,8 +731,8 @@ static void render_spans_compose_dst_out(const gdSurface *surface, const _spans_
             uint32_t *b = buffer;
             while (b < end) {
                 *b = pattern_sample_argb32(pattern, x, y);
-                x += fdx;
-                y += fdy;
+                x = fixed_add_saturating(x, fdx);
+                y = fixed_add_saturating(y, fdy);
                 ++b;
             }
             argb32_compose_dst_out(target, l, buffer, coverage);
@@ -728,9 +751,9 @@ static void render_spans_compose(const gdSurface *surface, gdCompositeOperator o
         uint32_t *target = (uint32_t *)(surface->data + spans->y * surface->stride) + spans->x;
         const double cx = spans->x + 0.5;
         const double cy = spans->y + 0.5;
-        int x = gd_double_to_fixed(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
+        int x = double_to_fixed_saturating(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
                                    pattern->matrix.m02);
-        int y = gd_double_to_fixed(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
+        int y = double_to_fixed_saturating(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
                                    pattern->matrix.m12);
         int coverage = (spans->coverage * pattern->alpha + 127) / 255;
         int length = spans->len;
@@ -738,8 +761,8 @@ static void render_spans_compose(const gdSurface *surface, gdCompositeOperator o
             int l = MIN(length, BUFFER_SIZE);
             for (int i = 0; i < l; i++) {
                 buffer[i] = pattern_sample_argb32(pattern, x, y);
-                x += fdx;
-                y += fdy;
+                x = fixed_add_saturating(x, fdx);
+                y = fixed_add_saturating(y, fdy);
             }
             argb32_compose(op, target, l, buffer, coverage);
             target += l;
@@ -754,8 +777,8 @@ static void argb32_pattern_tiled_blend_transformed(gdSurfacePtr surface, gdImage
                                                    const _spans_pattern *pattern)
 {
     uint32_t buffer[BUFFER_SIZE];
-    int fdx = gd_double_to_fixed(pattern->matrix.m00);
-    int fdy = gd_double_to_fixed(pattern->matrix.m10);
+    int fdx = double_to_fixed_saturating(pattern->matrix.m00);
+    int fdy = double_to_fixed_saturating(pattern->matrix.m10);
     int count = rle->spans.size;
     gdSpanPtr spans = rle->spans.data;
     switch (op) {
@@ -918,9 +941,9 @@ static gdPremulPixelF pattern_pixel_at(const _spans_pattern *pattern, int px, in
 {
     double cx = px + 0.5;
     double cy = py + 0.5;
-    gd_fixed_t x = gd_double_to_fixed(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
+    gd_fixed_t x = double_to_fixed_saturating(pattern->matrix.m01 * cy + pattern->matrix.m00 * cx +
                                       pattern->matrix.m02);
-    gd_fixed_t y = gd_double_to_fixed(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
+    gd_fixed_t y = double_to_fixed_saturating(pattern->matrix.m11 * cy + pattern->matrix.m10 * cx +
                                       pattern->matrix.m12);
     return gdCompositePixelFromArgb32(pattern_sample_argb32(pattern, x, y));
 }
