@@ -1,3 +1,5 @@
+#include <limits.h>
+
 #include "gd.h"
 #include "gd_vector2d.h"
 #include "gdtest.h"
@@ -77,9 +79,37 @@ static void test_regions_clips_offsets_and_unbounded(void)
 	gdImageDestroy(sheet); gdImageDestroy(cropped); gdImageDestroy(clipped); gdImageDestroy(mask); gdImageDestroy(clip_source); gdImageDestroy(unbounded);
 }
 
+static void test_extreme_rects_and_offsets(void)
+{
+	gdImagePtr dest = image_of(4, 4, gdTrueColorAlpha(0, 0, 255, gdAlphaOpaque));
+	gdImagePtr source = image_of(4, 4, gdTrueColorAlpha(255, 0, 0, gdAlphaOpaque));
+	gdRect clip_x = {-2000000000, 0, -2000000000, 4};
+	gdRect clip_y = {0, -2000000000, 4, -2000000000};
+	gdRect region = {-2000000000, 0, -2000000000, 4};
+	gdRect clip = {1, 0, 3, 4};
+
+	if (!gdTestAssert(dest != NULL && source != NULL)) {
+		gdImageDestroy(dest); gdImageDestroy(source); return;
+	}
+	/* Rect ends below INT32_MIN must stay empty, not wrap into the image. */
+	gdTestAssert(gdImageComposite(dest, source, 0, 0, GD_OP_SOURCE, 1.0, NULL, &clip_x));
+	assert_pixel("clip x underflow", dest, 0, 0, gdTrueColorAlpha(0, 0, 255, gdAlphaOpaque));
+	gdTestAssert(gdImageComposite(dest, source, 0, 0, GD_OP_SOURCE, 1.0, NULL, &clip_y));
+	assert_pixel("clip y underflow", dest, 0, 0, gdTrueColorAlpha(0, 0, 255, gdAlphaOpaque));
+	gdTestAssert(gdImageComposite(dest, source, -2000000000, 0, GD_OP_SOURCE, 1.0, &region, NULL));
+	assert_pixel("source region underflow", dest, 0, 0, gdTrueColorAlpha(0, 0, 255, gdAlphaOpaque));
+	/* Extreme destination offsets must not overflow in the pixel loop. */
+	gdTestAssert(gdImageComposite(dest, source, INT_MIN, INT_MIN, GD_OP_IN, 1.0, NULL, &clip));
+	assert_pixel("extreme offset outside clip", dest, 0, 0, gdTrueColorAlpha(0, 0, 255, gdAlphaOpaque));
+	gdTestAssertMsg(gdTrueColorGetAlpha(gdImageGetTrueColorPixel(dest, 1, 0)) == gdAlphaTransparent,
+					"extreme offset inside clip: expected destination to be cleared");
+	gdImageDestroy(dest); gdImageDestroy(source);
+}
+
 int main(void)
 {
 	test_basic_operators_and_opacity();
 	test_regions_clips_offsets_and_unbounded();
+	test_extreme_rects_and_offsets();
 	return gdNumFailures();
 }
