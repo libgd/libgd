@@ -103,6 +103,7 @@ static int bmp_row_padding(int width, int depth, int *padding);
 static int bmp_image_size(int width, int height, int depth, int *size);
 static int bmp_get_mask_shift(unsigned int mask);
 static int bmp_get_mask_bits(unsigned int mask);
+static int bmp_mask_is_contiguous(unsigned int mask);
 static int bmp_extract_mask(unsigned int pixel, unsigned int mask);
 static unsigned int bmp_pack_mask(int channel_8bit, unsigned int mask);
 static int bmp_alpha_to_gd(int alpha);
@@ -1485,7 +1486,20 @@ static int bmp_read_direct(gdImagePtr im, gdIOCtxPtr infile, bmp_info_t *info, b
             (info->green_mask & info->blue_mask)) {
             return 1;
         }
-        if (info->depth == 16 && (mask & 0xFFFF0000U)) {
+        /* Bitfield masks must be a single contiguous run of bits.
+         * bmp_extract_mask() scales by the length of the lowest run, so a
+         * mask with bits above a gap yields channel values far above 255,
+         * which then overflow the signed shifts in gdTrueColorAlpha(). */
+        if (!bmp_mask_is_contiguous(info->red_mask) ||
+            !bmp_mask_is_contiguous(info->green_mask) ||
+            !bmp_mask_is_contiguous(info->blue_mask) ||
+            (info->alpha_mask && !bmp_mask_is_contiguous(info->alpha_mask))) {
+            return 1;
+        }
+        if (info->alpha_mask && (info->alpha_mask & mask)) {
+            return 1;
+        }
+        if (info->depth == 16 && ((mask | info->alpha_mask) & 0xFFFF0000U)) {
             return 1;
         }
     }
@@ -1641,6 +1655,16 @@ static int bmp_get_mask_bits(unsigned int mask)
         mask >>= 1;
     }
     return bits;
+}
+
+static int bmp_mask_is_contiguous(unsigned int mask)
+{
+    if (mask == 0) {
+        return 0;
+    }
+    mask >>= bmp_get_mask_shift(mask);
+    /* A contiguous run shifted to bit 0 is of the form 2^n - 1. */
+    return (mask & (mask + 1U)) == 0;
 }
 
 static int bmp_extract_mask(unsigned int pixel, unsigned int mask)
