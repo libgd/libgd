@@ -20,6 +20,26 @@ int main() {
 	gdImageGifAnimEnd(fp);
 	fclose(fp);
 
+	/* Same colour in a smaller previous frame: the optimized-frame
+	   scan must not read past the previous image, including in the
+	   transparent-colour pass. */
+	{
+		gdImagePtr im3 = gdImageCreate(64, 64);
+		gdImagePtr im4 = gdImageCreate(1, 1);
+		int black3 = gdImageColorAllocate(im3, 0, 0, 0);
+		gdImageColorAllocate(im4, 0, 0, 0);
+		gdImageColorTransparent(im3, black3);
+		fp = gdTestTempFp();
+		if (!fp)
+			return 4;
+		gdImageGifAnimBegin(im3, fp, 1, 0);
+		gdImageGifAnimAdd(im3, fp, 1, 0, 0, 100, 1, im4);
+		gdImageGifAnimEnd(fp);
+		fclose(fp);
+		gdImageDestroy(im3);
+		gdImageDestroy(im4);
+	}
+
 	gdImageDestroy(im1);
 	gdImageDestroy(im2);
 
