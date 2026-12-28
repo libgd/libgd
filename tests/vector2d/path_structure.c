@@ -183,9 +183,37 @@ static void test_dash_structure(void)
     assert_point(dashed, 3, 25, 0);
 
     gdPathDestroy(dashed);
+    gdTestAssert(gdPathDashCreate(NULL, 0, 0) == NULL);
+
+    /* Invalid patterns must be rejected instead of hanging the
+     * phase walk in gdPathApplyDash(). */
+    const double zero[] = {0};
+    const double all_zero[] = {0, 0};
+    const double negative[] = {5, -5};
+    const double not_finite[] = {NAN};
+    gdTestAssert(gdPathDashCreate(zero, 1, 0) == NULL);
+    gdTestAssert(gdPathDashCreate(all_zero, 2, 0) == NULL);
+    gdTestAssert(gdPathDashCreate(negative, 2, 0) == NULL);
+    gdTestAssert(gdPathDashCreate(not_finite, 1, 0) == NULL);
+    gdTestAssert(gdPathDashCreate(values, -1, 0) == NULL);
+    gdTestAssert(gdPathDashCreate(values, 2, INFINITY) == NULL);
+    gdTestAssert(gdPathApplyDash(NULL, path) == NULL);
+
+    /* A huge offset is reduced modulo the pattern length (15):
+     * 1e15 mod 15 == 10, leaving a 5-unit gap before the first dash. */
+    gdPathDashPtr huge = gdPathDashCreate(values, 2, 1e15);
+    gdTestAssert(huge != NULL);
+    gdPathPtr huge_dashed = gdPathApplyDash(huge, path);
+    gdTestAssert(huge_dashed != NULL);
+    gdTestAssert(gdArrayNumElements(&huge_dashed->elements) == 4);
+    assert_point(huge_dashed, 0, 5, 0);
+    assert_point(huge_dashed, 1, 15, 0);
+    assert_point(huge_dashed, 2, 20, 0);
+    assert_point(huge_dashed, 3, 30, 0);
+    gdPathDestroy(huge_dashed);
+    gdPathDashDestroy(huge);
     gdPathDestroy(path);
     gdPathDashDestroy(dash);
-    gdTestAssert(gdPathDashCreate(NULL, 0, 0) == NULL);
 }
 
 static void path_bounds(gdPathPtr path, double *min_x, double *min_y,
