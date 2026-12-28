@@ -62,6 +62,20 @@ static int test_readctx(const char *subdir, const char *filename) {
 	return 1;
 }
 
+static int ss_source(void *context, char *buf, int size)
+{
+	static const char data[] = "GIF89a";
+	int *pos = (int *)context;
+	int remain = (int)sizeof(data) - 1 - *pos;
+	if (remain <= 0)
+		return 0;
+	if (remain > size)
+		remain = size;
+	memcpy(buf, data + *pos, remain);
+	*pos += remain;
+	return remain;
+}
+
 int main() {
 #ifdef HAVE_LIBPNG
 	gdTestAssert(test_readfile("png", "bug00088_1.png"));
@@ -113,6 +127,24 @@ int main() {
 
 	gdTestAssert(gdImageReadFile(NULL) == NULL);
 	gdTestAssert(gdImageReadCtx(NULL) == NULL);
+
+	/* A Source/Sink ctx has no seek function; probing it must fail
+	   gracefully instead of calling through a NULL seek pointer. */
+	{
+		gdSource src;
+		gdIOCtxPtr ctx;
+		gdImageReadStatus status;
+		int pos = 0;
+		src.source = ss_source;
+		src.context = &pos;
+		ctx = gdNewSSCtx(&src, NULL);
+		gdTestAssert(ctx != NULL);
+		gdTestAssert(gdImageReadCtx(ctx) == NULL);
+		pos = 0;
+		gdTestAssert(gdImageReadCtxEx(ctx, 0, &status, NULL) == NULL);
+		gdTestAssert(status == gdImageReadStatusUnsupportedFormat);
+		ctx->gd_free(ctx);
+	}
 
 	return gdNumFailures();
 }

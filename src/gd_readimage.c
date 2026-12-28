@@ -150,6 +150,28 @@ static const struct FormatEntry *find_format(const unsigned char *probe, size_t 
     return NULL;
 }
 
+/* Probe the first bytes of ctx and rewind it for the codec reader.
+   Returns the number of probe bytes read, or -1 if ctx cannot be
+   rewound (e.g. a Source/Sink ctx, whose seek pointer is NULL). */
+static int probe_ctx(gdIOCtxPtr ctx, unsigned char *probe)
+{
+    int probe_len;
+
+    if (ctx->seek == NULL)
+        return -1;
+
+    probe_len = gdGetBuf(probe, GD_READIMAGE_PROBE_SIZE, ctx);
+    if (probe_len < 0)
+        probe_len = 0;
+    if (probe_len > GD_READIMAGE_PROBE_SIZE)
+        probe_len = GD_READIMAGE_PROBE_SIZE;
+
+    if (!gdSeek(ctx, 0))
+        return -1;
+
+    return probe_len;
+}
+
 static void report_unreadable_format(const struct FormatEntry *e, const char *source)
 {
     if (e == NULL) {
@@ -195,12 +217,17 @@ BGD_DECLARE(gdImagePtr) gdImageReadCtx(gdIOCtxPtr ctx)
     unsigned char probe[GD_READIMAGE_PROBE_SIZE];
     size_t probe_len;
     const struct FormatEntry *e;
+    int probed;
 
     if (ctx == NULL)
         return NULL;
 
-    probe_len = (size_t)gdGetBuf(probe, GD_READIMAGE_PROBE_SIZE, ctx);
-    gdSeek(ctx, 0);
+    probed = probe_ctx(ctx, probe);
+    if (probed < 0) {
+        gd_error("gd-readimage: input context does not support seeking");
+        return NULL;
+    }
+    probe_len = (size_t)probed;
 
     e = find_format(probe, probe_len);
     if (e != NULL && e->reader != NULL)
@@ -228,8 +255,16 @@ gdImageReadCtxEx(gdIOCtxPtr ctx, int flags, gdImageReadStatus *status, const cha
         return NULL;
     }
 
-    probe_len = (size_t)gdGetBuf(probe, GD_READIMAGE_PROBE_SIZE, ctx);
-    gdSeek(ctx, 0);
+    {
+        int probed = probe_ctx(ctx, probe);
+        if (probed < 0) {
+            if (status != NULL) {
+                *status = gdImageReadStatusUnsupportedFormat;
+            }
+            return NULL;
+        }
+        probe_len = (size_t)probed;
+    }
 
     e = find_format(probe, probe_len);
     if (e == NULL) {
@@ -293,8 +328,15 @@ BGD_DECLARE(gdImagePtr) gdImageReadFile(const char *filename)
         return NULL;
     }
 
-    probe_len = (size_t)gdGetBuf(probe, GD_READIMAGE_PROBE_SIZE, ctx);
-    gdSeek(ctx, 0);
+    {
+        int probed = probe_ctx(ctx, probe);
+        if (probed < 0) {
+            ctx->gd_free(ctx);
+            fclose(fh);
+            return NULL;
+        }
+        probe_len = (size_t)probed;
+    }
 
     e = find_format(probe, probe_len);
     if (e != NULL && e->reader != NULL) {
