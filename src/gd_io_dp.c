@@ -21,6 +21,7 @@
 
 #include "gd.h"
 #include "gdhelpers.h"
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -245,7 +246,9 @@ static int dynamicPutbuf(gdIOCtxPtr ctx, const void *buf, int size)
     dpIOCtx *dctx;
     dctx = (dpIOCtx *)ctx;
 
-    appendDynamic(dctx->dp, buf, size);
+    if (!appendDynamic(dctx->dp, buf, size)) {
+        return -1;
+    }
 
     if (dctx->dp->dataGood) {
         return size;
@@ -354,6 +357,13 @@ static int appendDynamic(dynamicPtr *dp, const void *src, int size)
         return FALSE;
     }
 
+    /* Reject requests whose end offset is not representable as an int.  The
+     * sum would wrap to a negative value, the growth check below would be
+     * skipped and the memcpy would write far past the end of the buffer. */
+    if ((size < 0) || (dp->pos > INT_MAX - size)) {
+        return FALSE;
+    }
+
     /* bytesNeeded = dp->logicalSize + size; */
     bytesNeeded = dp->pos + size;
 
@@ -364,6 +374,10 @@ static int appendDynamic(dynamicPtr *dp, const void *src, int size)
         }
 
         if (overflow2(dp->realSize, 2)) {
+            return FALSE;
+        }
+
+        if (overflow2(bytesNeeded, 2)) {
             return FALSE;
         }
 
