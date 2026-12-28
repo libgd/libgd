@@ -157,6 +157,18 @@ static void test_public_arcs(void)
     gdPathArcTo(tangent, 30, 11, 40, 15, 0);
     assert_point(tangent, gdArrayNumElements(&tangent->points) - 1, 30, 11);
 
+    /* Invalid arc inputs must be a no-op rather than hang or invoke UB:
+     * a negative radius made the tolerance search loop forever, and
+     * non-finite angles reached an out-of-range double-to-int conversion. */
+    before = gdArrayNumElements(&positive->elements);
+    gdPathArc(positive, 10, 10, -5, 0, M_PI / 2);
+    gdPathNegativeArc(positive, 10, 10, -5, 0, -M_PI / 2);
+    gdPathArc(positive, 10, 10, NAN, 0, M_PI / 2);
+    gdPathArc(positive, 10, 10, INFINITY, 0, M_PI / 2);
+    gdPathArc(positive, 10, 10, 5, 0, NAN);
+    gdPathArc(positive, 10, 10, 5, 0, INFINITY);
+    gdTestAssert(gdArrayNumElements(&positive->elements) == before);
+
     gdPathDestroy(tangent);
     gdPathDestroy(negative);
     gdPathDestroy(positive);
