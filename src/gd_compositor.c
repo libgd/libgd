@@ -370,8 +370,8 @@ static int clip_rect_to_bounds(const gdRect *rect, int width, int height, gdRect
 
     out->x = max_int(rect->x, 0);
     out->y = max_int(rect->y, 0);
-    out->width = min_int(x1 > INT32_MAX ? INT32_MAX : (int)x1, width) - out->x;
-    out->height = min_int(y1 > INT32_MAX ? INT32_MAX : (int)y1, height) - out->y;
+    out->width = min_int(clamp_int32(x1), width) - out->x;
+    out->height = min_int(clamp_int32(y1), height) - out->y;
 
     return out->width > 0 && out->height > 0;
 }
@@ -444,8 +444,8 @@ gdImageComposite(gdImagePtr dst, const gdImagePtr src, int dst_x, int dst_y,
 
         for (x = effect_bounds.x; x < effect_bounds.x + effect_bounds.width; x++) {
             int src_color = transparent;
-            int64_t src_x = (int64_t)src_region->x + (x - dst_x);
-            int64_t src_y = (int64_t)src_region->y + (y - dst_y);
+            int64_t src_x = (int64_t)src_region->x + ((int64_t)x - dst_x);
+            int64_t src_y = (int64_t)src_region->y + ((int64_t)y - dst_y);
             gdPremulPixelF src_pixel, dst_pixel;
 
             if (src_x >= src_bounds.x && src_x < src_bounds.x + src_bounds.width &&
