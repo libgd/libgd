@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [2.3.4] - not yet released
 
+### Added
+
+- jxl: Support for JPEG XL images via libjxl (>= 0.9, with libjxl_cms): still and
+  animated read/write, lossless/lossy encoding, metadata (#1012).
+  Enable with `-DENABLE_JXL=1` (CMake) or `--with-jxl` (configure)
+
 ### Changed
 
 - revert support for the legacy/testing gd/gd2 image formats is disabled by default
