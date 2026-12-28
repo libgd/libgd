@@ -2,6 +2,10 @@ if HAVE_LIBFREETYPE
 libgd_test_programs += \
 	gdimagestringft/bug00615 \
 	gdimagestringft/gdimagestringft_bbox
+if HAVE_PTHREAD
+libgd_test_programs += \
+	gdimagestringft/fontcache_threads
+endif
 endif
 
 EXTRA_DIST += \
