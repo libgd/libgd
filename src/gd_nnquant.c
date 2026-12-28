@@ -530,9 +530,16 @@ gdImageNeuQuant(gdImagePtr im, const int max_color, int sample_factor)
         goto done;
     }
 
+    if (!im) {
+        return NULL;
+    }
     /* Default it to 3 */
     if (sample_factor < 1) {
         sample_factor = 3;
+    } else if (sample_factor > 30) {
+        /* samplefac is documented as 1..30; larger values overflow
+         * the 4 * samplefac computation in learn(). */
+        sample_factor = 30;
     }
     /* Start neuquant */
     /* Pierre:
@@ -552,16 +559,17 @@ gdImageNeuQuant(gdImagePtr im, const int max_color, int sample_factor)
 
     d = rgba;
     for (row = 0; row < gdImageSY(im); row++) {
-        int *p = im->tpixels[row];
         register int c;
 
         for (i = 0; i < gdImageSX(im); i++) {
-            c = *p;
+            /* Palette images have no tpixels; their pixel values are
+             * palette indices, which the gdImage*() colour macros
+             * already resolve through the palette. */
+            c = im->trueColor ? im->tpixels[row][i] : im->pixels[row][i];
             *d++ = gdImageAlpha(im, c);
             *d++ = gdImageRed(im, c);
             *d++ = gdImageBlue(im, c);
             *d++ = gdImageGreen(im, c);
-            p++;
         }
     }
 
