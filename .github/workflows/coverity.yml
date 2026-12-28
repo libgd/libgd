@@ -35,6 +35,7 @@ jobs:
           libheif-dev \
           libimagequant-dev \
           libjpeg-turbo8-dev \
+          libjxl-dev \
           libpng-dev \
           libraqm-dev \
           libtiff5-dev \
@@ -52,6 +53,7 @@ jobs:
           -DENABLE_GD_FORMATS=1 \
           -DENABLE_HEIF=0 \
           -DENABLE_JPEG=1 \
+          -DENABLE_JXL=1 \
           -DENABLE_PNG=1 \
           -DENABLE_TIFF=1 \
           -DENABLE_WEBP=1 \
