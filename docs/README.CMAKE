@@ -6,7 +6,7 @@ or if the default libs and include paths are not the default) :
 In a sub directory of the top level:
 $ mkdir bld
 $ cd bld
-$ cmake -DBUILD_TEST=1 <options> ..
+$ cmake -DBUILD_TESTS=1 <options> ..
 $ make
 
 The available options are:
@@ -21,14 +21,16 @@ ENABLE_FONTCONFIG=1
 ENABLE_XPM=1
 ENABLE_WEBP=1
 ENABLE_JXL=1
+ENABLE_HEIF=1
 ENABLE_AVIF=1
+ENABLE_ULTRAHDR=1
 ENABLE_RAQM=1
 
 You can optionally run our tests suite using:
 $ ctest .
 
 Or if you like to build in the source tree:
-$ cmake -DBUILD_TEST=1 .
+$ cmake -DBUILD_TESTS=1 .
 $ make
 $ ctest .
 
@@ -50,7 +52,7 @@ cmake -DCMAKE_GENERATOR="Visual Studio 7 .NET 2003"
 
 A typical CMake call to build using the MinGW tools:
 
-cmake -G"MinGW Makefiles" -DCMAKE_LIBRARY_PATH=c:\mingw\lib -DCMAKE_INCLUDE_PATH=c:\MinGW\include -DENABLE_JPEG=On -DBUILD_TEST=On -DCMAKE_RELEASE_TYPE=DEBUG ..\libgd_head
+cmake -G"MinGW Makefiles" -DCMAKE_LIBRARY_PATH=c:\mingw\lib -DCMAKE_INCLUDE_PATH=c:\MinGW\include -DENABLE_JPEG=On -DBUILD_TESTS=On -DCMAKE_BUILD_TYPE=DEBUG ..\libgd_head
 
 Given that your MinGW install is under c:\mingw and that you install all libraries using the /usr prefix
 
