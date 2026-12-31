@@ -13,7 +13,7 @@
 
 - [Documentations and examples](#documentation-and-examples)
 - [Reporting Bugs or suggest enhancements](#reporting-bugs-or-request-a-feature)
-- [Pull Requests](#pull-requests)
+- [Pull request CI](#ci)
 
 [Styleguides](#styleguides)
 
@@ -60,7 +60,7 @@ Before creating bug reports, please check
 [this list](#before-submitting-a-bug-report) as you might find out that you
 don't need to create one. When you are creating a bug report, please
 [include as many details as possible](#how-do-i-submit-a-good-bug-report). If
-you'd like, you can use [this template](#template-for-submitting-bug-reports) to
+you'd like, you can use [this template](.github/ISSUE_TEMPLATE/bug_report.md) to
 structure the information.
 
 ### Before Submitting A Bug Report
@@ -189,8 +189,7 @@ actions, which will be executed on new PR. Please check out the results of your
 PR to see if anything went wrong (it has Linux, macOS and Windows OSes support).
 The CI must be green for a PR to be considered.
 
-See [the github PR
-documentation]{https://docs.github.com/en/github/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/creating-a-pull-request}
+See the [GitHub pull request documentation](https://docs.github.com/en/pull-requests/how-tos/create-pull-requests/creating-a-pull-request)
 for more details about how to create a pull request.
 
 ### Documentation Styleguide
