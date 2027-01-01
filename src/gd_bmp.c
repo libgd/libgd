@@ -1489,18 +1489,37 @@ static int bmp_read_direct(gdImagePtr im, gdIOCtxPtr infile, bmp_info_t *info, b
         /* Bitfield masks must be a single contiguous run of bits.
          * bmp_extract_mask() scales by the length of the lowest run, so a
          * mask with bits above a gap yields channel values far above 255,
-         * which then overflow the signed shifts in gdTrueColorAlpha(). */
-        if (!bmp_mask_is_contiguous(info->red_mask) ||
-            !bmp_mask_is_contiguous(info->green_mask) ||
-            !bmp_mask_is_contiguous(info->blue_mask) ||
-            (info->alpha_mask && !bmp_mask_is_contiguous(info->alpha_mask))) {
-            return 1;
-        }
-        if (info->alpha_mask && (info->alpha_mask & mask)) {
-            return 1;
-        }
-        if (info->depth == 16 && ((mask | info->alpha_mask) & 0xFFFF0000U)) {
-            return 1;
+         * which then overflow the signed shifts in gdTrueColorAlpha().
+         *
+         * The alpha mask needs the same checks only when it can actually
+         * be extracted from a pixel: for BI_BITFIELDS/BI_ALPHABITFIELDS,
+         * or when its bits fall inside the pixel.  A V4/V5 BI_RGB header
+         * may carry an alpha mask above the pixel depth (e.g. 0xFF000000
+         * for a 16bpp image); that extracts as zero and must not cause
+         * the file to be rejected. */
+        {
+            unsigned int pixel_mask = (info->depth == 16) ? 0xFFFFU : 0xFFFFFFFFU;
+            int check_alpha =
+                info->alpha_mask &&
+                (info->enctype == BMP_BI_BITFIELDS ||
+                 info->enctype == BMP_BI_ALPHABITFIELDS || (info->alpha_mask & pixel_mask));
+
+            if (!bmp_mask_is_contiguous(info->red_mask) ||
+                !bmp_mask_is_contiguous(info->green_mask) ||
+                !bmp_mask_is_contiguous(info->blue_mask) ||
+                (check_alpha && !bmp_mask_is_contiguous(info->alpha_mask))) {
+                return 1;
+            }
+            if (check_alpha && (info->alpha_mask & mask)) {
+                return 1;
+            }
+            if (info->depth == 16 &&
+                ((mask & 0xFFFF0000U) ||
+                 ((info->enctype == BMP_BI_BITFIELDS ||
+                   info->enctype == BMP_BI_ALPHABITFIELDS) &&
+                  (info->alpha_mask & 0xFFFF0000U)))) {
+                return 1;
+            }
         }
     }
 
