@@ -1,5 +1,6 @@
 LIST(APPEND TESTS_FILES
 	gd_versiontest
+	gd_io_dp_seek
 )
 
 IF(ENABLE_GD_FORMATS)
