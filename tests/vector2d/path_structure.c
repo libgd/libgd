@@ -227,6 +227,25 @@ static void test_stroke_caps_and_matrix(void)
     gdTestAssert(fabs((min_x + max_x) / 2.0 - 20.0) <= 1.0 / 64.0);
 
     gdPathDestroy(round);
+
+    /* Invalid stroke widths must fail closed instead of reaching the
+     * double-to-fixed conversion in gdPathStrokeToPath: NaN passes a
+     * plain width <= 0 check, and infinite/huge widths overflow it. */
+    {
+        const double bad_widths[] = {0, -5, NAN, INFINITY, 1e300};
+        for (size_t i = 0; i < sizeof(bad_widths) / sizeof(bad_widths[0]); i++) {
+            stroke.width = bad_widths[i];
+            stroke.miterlimit = 4;
+            gdTestAssert(gdPathStrokeToPath(path, &stroke, &matrix) == NULL);
+        }
+        stroke.width = 30;
+        stroke.miterlimit = NAN;
+        gdTestAssert(gdPathStrokeToPath(path, &stroke, &matrix) == NULL);
+        stroke.miterlimit = INFINITY;
+        gdTestAssert(gdPathStrokeToPath(path, &stroke, &matrix) == NULL);
+        stroke.miterlimit = 4;
+    }
+
     for (int cap = gdLineCapButt; cap <= gdLineCapSquare; cap++) {
         for (int join = gdLineJoinMiter; join <= gdLineJoinBevel; join++) {
             stroke.cap = (gdLineCap)cap;
