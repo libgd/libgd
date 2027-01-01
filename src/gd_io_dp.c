@@ -21,6 +21,7 @@
 
 #include "gd.h"
 #include "gdhelpers.h"
+#include <limits.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -176,6 +177,7 @@ static long dynamicTell(gdIOCtxPtr ctx)
 static int dynamicSeek(gdIOCtxPtr ctx, const int pos)
 {
     int bytesNeeded;
+    int grow;
     dynamicPtr *dp;
     dpIOCtx *dctx;
 
@@ -196,11 +198,16 @@ static int dynamicSeek(gdIOCtxPtr ctx, const int pos)
             return FALSE;
         }
 
-        if (overflow2(dp->realSize, 2)) {
-            return FALSE;
+        /* Grow to at least bytesNeeded so that pos can never exceed the
+         * allocated buffer; only double when that does not overflow.
+         * The previous code grew to realSize * 2 only once, which could
+         * stay smaller than pos and leave realSize < pos. */
+        grow = bytesNeeded;
+        if (!overflow2(bytesNeeded, 2)) {
+            grow = bytesNeeded * 2;
         }
 
-        if (!gdReallocDynamic(dp, dp->realSize * 2)) {
+        if (!gdReallocDynamic(dp, grow)) {
             dp->dataGood = FALSE;
             return FALSE;
         }
@@ -348,9 +355,17 @@ static int allocDynamic(dynamicPtr *dp, int initialSize, void *data)
 static int appendDynamic(dynamicPtr *dp, const void *src, int size)
 {
     int bytesNeeded;
+    int grow;
     char *tmp;
 
     if (!dp->dataGood) {
+        return FALSE;
+    }
+
+    /* A negative size, or one large enough to overflow the signed int
+     * position counter, can never be satisfied without a wild write. */
+    if (size < 0 || dp->pos < 0 || dp->pos > INT_MAX - size) {
+        dp->dataGood = FALSE;
         return FALSE;
     }
 
@@ -363,11 +378,15 @@ static int appendDynamic(dynamicPtr *dp, const void *src, int size)
             return FALSE;
         }
 
-        if (overflow2(dp->realSize, 2)) {
-            return FALSE;
+        /* Grow to at least bytesNeeded; only double when that does not
+         * overflow INT_MAX. The previous code checked realSize but then
+         * allocated bytesNeeded * 2, which could itself overflow. */
+        grow = bytesNeeded;
+        if (!overflow2(bytesNeeded, 2)) {
+            grow = bytesNeeded * 2;
         }
 
-        if (!gdReallocDynamic(dp, bytesNeeded * 2)) {
+        if (!gdReallocDynamic(dp, grow)) {
             dp->dataGood = FALSE;
             return FALSE;
         }

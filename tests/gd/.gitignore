@@ -1,4 +1,5 @@
 /bug00383
+/gd_dynamic_ctx_overflow
 /gd_im2im
 /gd_null
 /gd_num_colors
