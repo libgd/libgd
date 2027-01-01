@@ -115,19 +115,36 @@ gdPathMatrixMultiply(gdPathMatrixPtr matrix, const gdPathMatrixPtr a, const gdPa
 
 BGD_DECLARE(int) gdPathMatrixInvert(gdPathMatrixPtr matrix)
 {
-    double det = (matrix->m00 * matrix->m11 - matrix->m10 * matrix->m01);
-    if (det == 0.0)
+    /* Scale the linear part before forming the determinant: for finite
+     * components near DBL_MAX (or near zero) the unscaled determinant
+     * overflows to infinity (or underflows to zero), which used to report
+     * success with a zeroed inverse, or singularity for an invertible
+     * matrix.  A non-finite component or inverse is likewise rejected,
+     * leaving the matrix unchanged. */
+    double scale = fmax(fmax(fabs(matrix->m00), fabs(matrix->m10)),
+                        fmax(fabs(matrix->m01), fabs(matrix->m11)));
+    if (!isfinite(scale) || scale == 0.0 || !isfinite(matrix->m02) || !isfinite(matrix->m12))
         return 0;
 
-    double inv_det = 1.0 / det;
-    double m00 = matrix->m00 * inv_det;
-    double m10 = matrix->m10 * inv_det;
-    double m01 = matrix->m01 * inv_det;
-    double m11 = matrix->m11 * inv_det;
-    double m02 = (matrix->m01 * matrix->m12 - matrix->m11 * matrix->m02) * inv_det;
-    double m12 = (matrix->m10 * matrix->m02 - matrix->m00 * matrix->m12) * inv_det;
+    double a = matrix->m00 / scale;
+    double b = matrix->m10 / scale;
+    double c = matrix->m01 / scale;
+    double d = matrix->m11 / scale;
+    double det = a * d - b * c;
+    if (det == 0.0 || !isfinite(det))
+        return 0;
 
-    gdPathMatrixInit(matrix, m11, -m10, -m01, m00, m02, m12);
+    double m00 = (d / det) / scale;
+    double m10 = (-b / det) / scale;
+    double m01 = (-c / det) / scale;
+    double m11 = (a / det) / scale;
+    double m02 = (c * (matrix->m12 / scale) - d * (matrix->m02 / scale)) / det;
+    double m12 = (b * (matrix->m02 / scale) - a * (matrix->m12 / scale)) / det;
+    if (!isfinite(m00) || !isfinite(m10) || !isfinite(m01) || !isfinite(m11) || !isfinite(m02) ||
+        !isfinite(m12))
+        return 0;
+
+    gdPathMatrixInit(matrix, m00, m10, m01, m11, m02, m12);
     return 1;
 }
 

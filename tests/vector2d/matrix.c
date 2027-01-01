@@ -119,6 +119,23 @@ static void test_invert_and_mapping(void)
 	assert_matrix(&singular, unchanged.m00, unchanged.m10, unchanged.m01,
 		unchanged.m11, unchanged.m02, unchanged.m12);
 
+	/* Finite extremes: the unscaled determinant overflows (1e200 scale)
+	 * or underflows (1e-200 scale); both matrices are invertible. */
+	gdPathMatrixInit(&inverse, 1e200, 0, 0, 1e200, 0, 0);
+	gdTestAssert(gdPathMatrixInvert(&inverse));
+	gdTestAssert(fabs(inverse.m00 / 1e-200 - 1.0) < 1e-12);
+	gdTestAssert(fabs(inverse.m11 / 1e-200 - 1.0) < 1e-12);
+
+	gdPathMatrixInit(&inverse, 1e-200, 0, 0, 1e-200, 0, 0);
+	gdTestAssert(gdPathMatrixInvert(&inverse));
+	gdTestAssert(fabs(inverse.m00 / 1e200 - 1.0) < 1e-12);
+	gdTestAssert(fabs(inverse.m11 / 1e200 - 1.0) < 1e-12);
+
+	/* Non-finite input is rejected and left unchanged. */
+	gdPathMatrixInit(&inverse, NAN, 0, 0, 1, 0, 0);
+	gdTestAssert(!gdPathMatrixInvert(&inverse));
+	gdTestAssert(isnan(inverse.m00));
+
 	gdPathMatrixInitTranslate(&matrix, 5, 7);
 	gdPathMatrixMapPoint(&matrix, &point, &point);
 	assert_close(point.x, 6);
