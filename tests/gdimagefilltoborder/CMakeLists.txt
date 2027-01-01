@@ -1,5 +1,6 @@
 LIST(APPEND TESTS_FILES
 	bug00037
+	clip
 	github_bug_215
 )
 

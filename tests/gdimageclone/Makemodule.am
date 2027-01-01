@@ -1,5 +1,6 @@
 libgd_test_programs += \
 	gdimageclone/bug00300 \
+	gdimageclone/brush_tile \
 	gdimageclone/style \
 	gdimageclone/polyInts
 

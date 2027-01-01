@@ -9,4 +9,9 @@ LIST(APPEND TESTS_FILES
 )
 ENDIF(PNG_FOUND)
 
+LIST(APPEND TESTS_FILES
+	clip
+	tiled_seed_edge
+)
+
 ADD_GD_TESTS()
