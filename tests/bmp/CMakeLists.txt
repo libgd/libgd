@@ -1,4 +1,5 @@
 LIST(APPEND TESTS_FILES
+	bmp_badmask
 	bmp_null
 	bug00275
 	bug00450

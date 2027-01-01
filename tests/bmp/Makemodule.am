@@ -1,4 +1,5 @@
 libgd_test_programs += \
+	bmp/bmp_badmask \
 	bmp/bmp_null \
 	bmp/bug00275 \
 	bmp/bug00450 \
