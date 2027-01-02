@@ -86,6 +86,9 @@ static int sourceGetbuf(gdIOCtx *ctx, void *buf, int size)
 
     lctx = (ssIOCtx *)ctx;
 
+    if (lctx->src == NULL || lctx->src->source == NULL) {
+        return 0;
+    }
     res = ((lctx->src->source)(lctx->src->context, buf, size));
 
     /*
@@ -123,6 +126,9 @@ static int sinkPutbuf(gdIOCtx *ctx, const void *buf, int size)
 
     lctx = (ssIOCtx *)ctx;
 
+    if (lctx->snk == NULL || lctx->snk->sink == NULL) {
+        return 0;
+    }
     res = (lctx->snk->sink)(lctx->snk->context, buf, size);
 
     if (res <= 0) {

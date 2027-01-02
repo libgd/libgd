@@ -216,7 +216,7 @@ static avifResult readFromCtx(avifIO *io, uint32_t readFlags, uint64_t offset, s
 
     // Try to seek offset bytes forward. If we pass the end of the buffer, throw
     // an error.
-    if (!ctx->seek(ctx, (int)offset))
+    if (ctx->seek == NULL || !ctx->seek(ctx, (int)offset))
         return AVIF_RESULT_IO_ERROR;
 
     if (size > reader->rodata.size) {
@@ -230,7 +230,7 @@ static avifResult readFromCtx(avifIO *io, uint32_t readFlags, uint64_t offset, s
 
     // Read the number of bytes requested.
     // If getBuf() returns a negative value, that means there was an error.
-    int charsRead = ctx->getBuf(ctx, (void *)reader->rodata.data, (int)size);
+    int charsRead = gdGetBuf((void *)reader->rodata.data, (int)size, ctx);
     if (charsRead < 0) {
         return AVIF_RESULT_IO_ERROR;
     }

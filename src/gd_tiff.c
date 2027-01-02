@@ -367,7 +367,7 @@ static tsize_t tiff_readproc(thandle_t clientdata, tdata_t data, tsize_t size)
     tiff_handle *th = (tiff_handle *)clientdata;
     gdIOCtx *ctx = th->ctx;
 
-    size = (ctx->getBuf)(ctx, data, size);
+    size = gdGetBuf(data, size, ctx);
     if (size > 0) {
         th->pos += size;
     }
@@ -382,7 +382,7 @@ static tsize_t tiff_writeproc(thandle_t clientdata, tdata_t data, tsize_t size)
     tiff_handle *th = (tiff_handle *)clientdata;
     gdIOCtx *ctx = th->ctx;
 
-    size = (ctx->putBuf)(ctx, data, size);
+    size = gdPutBuf(data, size, ctx);
     if (size > 0) {
         th->pos += size;
     }
@@ -399,7 +399,7 @@ static toff_t tiff_seekproc(thandle_t clientdata, toff_t offset, int from)
 {
     tiff_handle *th = (tiff_handle *)clientdata;
     gdIOCtx *ctx = th->ctx;
-    int result;
+    int result = 0;
 
     switch (from) {
     default:
@@ -421,7 +421,7 @@ static toff_t tiff_seekproc(thandle_t clientdata, toff_t offset, int from)
     }
 
     /* now, move pos in both io context and buf */
-    if ((result = (ctx->seek)(ctx, offset))) {
+    if (ctx->seek != NULL && (result = (ctx->seek)(ctx, offset))) {
         th->pos = offset;
     }
 
@@ -506,14 +506,14 @@ static int tiff_ctx_size(gdIOCtx *ctx)
     if (ctx == NULL || ctx->tell == NULL || ctx->seek == NULL)
         return 0;
 
-    current_pos = ctx->tell(ctx);
+    current_pos = gdTell(ctx);
     if (current_pos < 0)
         return 0;
 
-    while (ctx->getBuf(ctx, buffer, sizeof(buffer)) > 0)
+    while (gdGetBuf(buffer, sizeof(buffer), ctx) > 0)
         ;
-    end_pos = ctx->tell(ctx);
-    (void)ctx->seek(ctx, (int)current_pos);
+    end_pos = gdTell(ctx);
+    (void)gdSeek(ctx, (int)current_pos);
 
     if (end_pos < 0)
         return 0;
