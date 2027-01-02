@@ -291,7 +291,9 @@ static int _gd2ReadChunk(int offset, char *compBuf, int compSize, char *chunkBuf
 
     if (gdTell(in) != offset) {
         GD2_DBG(gd_error("Positioning in file to %d", offset));
-        gdSeek(in, offset);
+        if (!gdSeek(in, offset)) {
+            return FALSE;
+        }
     } else {
         GD2_DBG(gd_error("Already Positioned in file to %d", offset));
     }
