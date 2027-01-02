@@ -29,33 +29,44 @@
         return 0;                                                                                  \
     }
 
-void gdPutC(const unsigned char c, gdIOCtx *ctx) { (ctx->putC)(ctx, c); }
+void gdPutC(const unsigned char c, gdIOCtx *ctx)
+{
+    if (ctx != NULL && ctx->putC != NULL) {
+        (ctx->putC)(ctx, c);
+    }
+}
 
 void gdPutWord(int w, gdIOCtx *ctx)
 {
     IO_DBG(printf("Putting word...\n"));
-    (ctx->putC)(ctx, (unsigned char)(w >> 8));
-    (ctx->putC)(ctx, (unsigned char)(w & 0xFF));
+    gdPutC((unsigned char)(w >> 8), ctx);
+    gdPutC((unsigned char)(w & 0xFF), ctx);
     IO_DBG(printf("put.\n"));
 }
 
 void gdPutInt(int w, gdIOCtx *ctx)
 {
     IO_DBG(printf("Putting int...\n"));
-    (ctx->putC)(ctx, (unsigned char)(w >> 24));
-    (ctx->putC)(ctx, (unsigned char)((w >> 16) & 0xFF));
-    (ctx->putC)(ctx, (unsigned char)((w >> 8) & 0xFF));
-    (ctx->putC)(ctx, (unsigned char)(w & 0xFF));
+    gdPutC((unsigned char)(w >> 24), ctx);
+    gdPutC((unsigned char)((w >> 16) & 0xFF), ctx);
+    gdPutC((unsigned char)((w >> 8) & 0xFF), ctx);
+    gdPutC((unsigned char)(w & 0xFF), ctx);
     IO_DBG(printf("put.\n"));
 }
 
-int gdGetC(gdIOCtx *ctx) { return ((ctx->getC)(ctx)); }
+int gdGetC(gdIOCtx *ctx)
+{
+    if (ctx == NULL || ctx->getC == NULL) {
+        return EOF;
+    }
+    return ((ctx->getC)(ctx));
+}
 
 int gdGetByte(int *result, gdIOCtx *ctx)
 {
     int r;
 
-    r = (ctx->getC)(ctx);
+    r = gdGetC(ctx);
     if (r == EOF) {
         return 0;
     }
@@ -69,14 +80,14 @@ int gdGetWord(int *result, gdIOCtx *ctx)
 {
     int r;
 
-    r = (ctx->getC)(ctx);
+    r = gdGetC(ctx);
     if (r == EOF) {
         return 0;
     }
 
     *result = r << 8;
 
-    r = (ctx->getC)(ctx);
+    r = gdGetC(ctx);
     if (r == EOF) {
         return 0;
     }
@@ -89,12 +100,12 @@ int gdGetWord(int *result, gdIOCtx *ctx)
 int gdGetWordLSB(signed short int *result, gdIOCtx *ctx)
 {
     int high = 0, low = 0;
-    low = (ctx->getC)(ctx);
+    low = gdGetC(ctx);
     if (low == EOF) {
         return 0;
     }
 
-    high = (ctx->getC)(ctx);
+    high = gdGetC(ctx);
     if (high == EOF) {
         return 0;
     }
@@ -111,28 +122,28 @@ int gdGetInt(int *result, gdIOCtx *ctx)
     int r;
     uint32_t value;
 
-    r = (ctx->getC)(ctx);
+    r = gdGetC(ctx);
     if (r == EOF) {
         return 0;
     }
 
     value = (uint32_t)r << 24;
 
-    r = (ctx->getC)(ctx);
+    r = gdGetC(ctx);
     if (r == EOF) {
         return 0;
     }
 
     value |= (uint32_t)r << 16;
 
-    r = (ctx->getC)(ctx);
+    r = gdGetC(ctx);
     if (r == EOF) {
         return 0;
     }
 
     value |= (uint32_t)r << 8;
 
-    r = (ctx->getC)(ctx);
+    r = gdGetC(ctx);
     if (r == EOF) {
         return 0;
     }
@@ -148,25 +159,25 @@ int gdGetIntLSB(signed int *result, gdIOCtx *ctx)
     int c;
     uint32_t r;
 
-    c = (ctx->getC)(ctx);
+    c = gdGetC(ctx);
     if (c == EOF) {
         return 0;
     }
     r = (uint32_t)c;
 
-    c = (ctx->getC)(ctx);
+    c = gdGetC(ctx);
     if (c == EOF) {
         return 0;
     }
     r |= (uint32_t)c << 8;
 
-    c = (ctx->getC)(ctx);
+    c = gdGetC(ctx);
     if (c == EOF) {
         return 0;
     }
     r |= (uint32_t)c << 16;
 
-    c = (ctx->getC)(ctx);
+    c = gdGetC(ctx);
     if (c == EOF) {
         return 0;
     }
@@ -181,23 +192,37 @@ int gdGetIntLSB(signed int *result, gdIOCtx *ctx)
 
 int gdPutBuf(const void *buf, int size, gdIOCtx *ctx)
 {
-    IO_DBG(printf("Putting buf...\n"));
+    if (ctx == NULL || ctx->putBuf == NULL) {
+        return 0;
+    }
     return (ctx->putBuf)(ctx, buf, size);
     IO_DBG(printf("put.\n"));
 }
 
-int gdGetBuf(void *buf, int size, gdIOCtx *ctx) { return (ctx->getBuf)(ctx, buf, size); }
+int gdGetBuf(void *buf, int size, gdIOCtx *ctx)
+{
+    if (ctx == NULL || ctx->getBuf == NULL) {
+        return 0;
+    }
+    return (ctx->getBuf)(ctx, buf, size);
+}
 
+/* A context need not support seeking, the source and sink context from
+   gdNewSSCtx() does not. Report that as a failed seek or tell instead of
+   calling through a null pointer, so readers that need to reposition the
+   input fail cleanly on such a context. */
 int gdSeek(gdIOCtx *ctx, const int pos)
 {
-    IO_DBG(printf("Seeking...\n"));
+    if (ctx == NULL || ctx->seek == NULL) {
+        return 0;
+    }
     return ((ctx->seek)(ctx, pos));
-    IO_DBG(printf("Done.\n"));
 }
 
 long gdTell(gdIOCtx *ctx)
 {
-    IO_DBG(printf("Telling...\n"));
+    if (ctx == NULL || ctx->tell == NULL) {
+        return -1;
+    }
     return ((ctx->tell)(ctx));
-    IO_DBG(printf("told.\n"));
 }
