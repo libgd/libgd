@@ -41,16 +41,26 @@ static void *gdQoiReadCtxToMemory(gdIOCtx *infile, int *size)
 
     for (;;) {
         int n;
+        int available;
 
-        if (real_size - logical_size < GD_QOI_ALLOC_STEP) {
+        if (logical_size == real_size) {
             unsigned char *temp;
             int new_size;
 
-            if (real_size > INT_MAX - GD_QOI_ALLOC_STEP) {
-                gdFree(data);
-                return NULL;
+            /* Grow geometrically: a fixed 8 KiB step makes reading a
+             * large input quadratic with allocators that copy on
+             * realloc (e.g. ASan), even though the input is linear. */
+            if (real_size == 0) {
+                new_size = GD_QOI_ALLOC_STEP;
+            } else if (real_size > INT_MAX / 2) {
+                if (real_size == INT_MAX) {
+                    gdFree(data);
+                    return NULL;
+                }
+                new_size = INT_MAX;
+            } else {
+                new_size = real_size * 2;
             }
-            new_size = real_size + GD_QOI_ALLOC_STEP;
             temp = (unsigned char *)gdRealloc(data, new_size);
             if (temp == NULL) {
                 gdFree(data);
@@ -60,9 +70,16 @@ static void *gdQoiReadCtxToMemory(gdIOCtx *infile, int *size)
             real_size = new_size;
         }
 
-        n = gdGetBuf(data + logical_size, GD_QOI_ALLOC_STEP, infile);
+        available = real_size - logical_size;
+        n = gdGetBuf(data + logical_size, available, infile);
         if (n <= 0) {
             break;
+        }
+        if (n > available) {
+            /* A misbehaving source must not be trusted to have stayed
+             * within the buffer it was given. */
+            gdFree(data);
+            return NULL;
         }
         logical_size += n;
     }
