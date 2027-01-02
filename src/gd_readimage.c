@@ -150,6 +150,22 @@ static const struct FormatEntry *find_format(const unsigned char *probe, size_t 
     return NULL;
 }
 
+/* Probe the first bytes and rewind for the codec reader. A context that
+   cannot be rewound, for example a source and sink context, is reported
+   here instead of handing the reader a stream positioned past the probe,
+   and a short or failed probe read never becomes a huge length. */
+static int probe_and_rewind(gdIOCtxPtr ctx, unsigned char *probe, size_t *probe_len)
+{
+    int n = gdGetBuf(probe, GD_READIMAGE_PROBE_SIZE, ctx);
+
+    if (n < 0 || n > GD_READIMAGE_PROBE_SIZE) {
+        *probe_len = 0;
+        return 0;
+    }
+    *probe_len = (size_t)n;
+    return gdSeek(ctx, 0);
+}
+
 static void report_unreadable_format(const struct FormatEntry *e, const char *source)
 {
     if (e == NULL) {
@@ -199,8 +215,10 @@ BGD_DECLARE(gdImagePtr) gdImageReadCtx(gdIOCtxPtr ctx)
     if (ctx == NULL)
         return NULL;
 
-    probe_len = (size_t)gdGetBuf(probe, GD_READIMAGE_PROBE_SIZE, ctx);
-    gdSeek(ctx, 0);
+    if (!probe_and_rewind(ctx, probe, &probe_len)) {
+        gd_error("gd-readimage: input is not seekable");
+        return NULL;
+    }
 
     e = find_format(probe, probe_len);
     if (e != NULL && e->reader != NULL)
@@ -228,8 +246,12 @@ gdImageReadCtxEx(gdIOCtxPtr ctx, int flags, gdImageReadStatus *status, const cha
         return NULL;
     }
 
-    probe_len = (size_t)gdGetBuf(probe, GD_READIMAGE_PROBE_SIZE, ctx);
-    gdSeek(ctx, 0);
+    if (!probe_and_rewind(ctx, probe, &probe_len)) {
+        if (status != NULL) {
+            *status = gdImageReadStatusDecodeFailed;
+        }
+        return NULL;
+    }
 
     e = find_format(probe, probe_len);
     if (e == NULL) {
@@ -293,8 +315,11 @@ BGD_DECLARE(gdImagePtr) gdImageReadFile(const char *filename)
         return NULL;
     }
 
-    probe_len = (size_t)gdGetBuf(probe, GD_READIMAGE_PROBE_SIZE, ctx);
-    gdSeek(ctx, 0);
+    if (!probe_and_rewind(ctx, probe, &probe_len)) {
+        ctx->gd_free(ctx);
+        fclose(fh);
+        return NULL;
+    }
 
     e = find_format(probe, probe_len);
     if (e != NULL && e->reader != NULL) {
