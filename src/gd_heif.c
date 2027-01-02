@@ -132,7 +132,10 @@ static gdImagePtr _gdImageCreateFromHeifCtx(gdIOCtx *infile, gd_heif_brand expec
         gd_error("gd-heif incorrect type of file\n");
         return NULL;
     }
-    gdSeek(infile, 0);
+    if (!gdSeek(infile, 0)) {
+        gd_error("gd-heif input is not seekable\n");
+        return NULL;
+    }
 
     while (n == GD_HEIF_ALLOC_STEP) {
         temp = gdRealloc(filedata, size + GD_HEIF_ALLOC_STEP);
