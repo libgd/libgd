@@ -1,6 +1,7 @@
 LIST(APPEND TESTS_FILES
 	bmp_null
 	bug00275
+	nonseekable_read
 	bug00450
 	bmp_im2im
 	bug00276
